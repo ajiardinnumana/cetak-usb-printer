@@ -1,729 +1,557 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>CetakUSB - OTG Direct Print</title>
-    <!-- Tailwind CSS -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Google Fonts: Inter -->
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <!-- Lucide Icons -->
-    <script src="https://unpkg.com/lucide@latest"></script>
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    fontFamily: {
-                        sans: ['Inter', 'sans-serif'],
-                    },
-                    colors: {
-                        brand: {
-                            50: '#eff6ff',
-                            100: '#dbeafe',
-                            500: '#1d4ed8',
-                            600: '#1e40af',
-                            700: '#1e3a8a',
-                        }
-                    }
-                }
-            }
-        }
-    </script>
-    <style>
-        body {
-            font-family: 'Inter', sans-serif;
-            background-color: #f1f5f9;
-            margin: 0;
-            padding: 0;
-            -webkit-tap-highlight-color: transparent;
-        }
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>CetakUSB — OTG Direct Print (PDF & Gambar)</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- PDF.js untuk merender PDF ke Canvas agar bisa dicetak di HP -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script>
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  </script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #f1f5f9;
+      -webkit-tap-highlight-color: transparent;
+    }
 
-        /* Container ala aplikasi mobile di tengah layar desktop */
-        #app-shell {
-            max-width: 480px;
-            margin: 0 auto;
-            min-height: 100vh;
-            background-color: #f8fafc;
-            position: relative;
-            box-shadow: 0 0 30px rgba(15, 23, 42, 0.08);
-            display: flex;
-            flex-direction: column;
-        }
+    /* Hide scrollbar for clean mobile UI */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
-        /* Header lengkung biru elegan ala e-wallet */
-        .header-curve {
-            background: linear-gradient(135deg, #1d4ed8 0%, #0284c7 100%);
-            border-bottom-left-radius: 28px;
-            border-bottom-right-radius: 28px;
-        }
+    /* Print Styling */
+    @media print {
+      body * {
+        visibility: hidden;
+      }
+      #print-area, #print-area * {
+        visibility: visible;
+      }
+      #print-area {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        box-shadow: none !important;
+        background: white !important;
+      }
+      .pdf-page-container {
+        page-break-after: always;
+        break-after: page;
+        margin: 0 !important;
+        padding: 0 !important;
+        box-shadow: none !important;
+        border: none !important;
+      }
+      .pdf-page-container:last-child {
+        page-break-after: auto;
+        break-after: auto;
+      }
+      .pdf-page-container canvas,
+      .print-image-item {
+        width: 100% !important;
+        height: auto !important;
+        display: block;
+      }
+    }
 
-        /* Area pratinjau kertas virtual */
-        .paper-canvas {
-            background: #ffffff;
-            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
-            transition: all 0.25s ease;
-            margin: 0 auto;
-            overflow: hidden;
-            position: relative;
-            border: 1px solid #e2e8f0;
-        }
-
-        /* Rasio ukuran kertas di layar pratinjau */
-        .paper-a4 { width: 100%; max-width: 280px; min-height: 396px; }
-        .paper-a4.landscape { max-width: 340px; min-height: 240px; }
-        .paper-f4 { width: 100%; max-width: 280px; min-height: 430px; }
-        .paper-f4.landscape { max-width: 340px; min-height: 221px; }
-        .paper-58mm { width: 185px; min-height: 260px; font-family: 'Courier New', monospace; }
-        .paper-80mm { width: 250px; min-height: 280px; font-family: 'Courier New', monospace; }
-
-        /* Filter cetak */
-        .filter-bw { filter: grayscale(100%); }
-        .filter-hc { filter: grayscale(100%) contrast(180%) brightness(105%); }
-
-        /* Margin cetak */
-        .margin-normal { padding: 16px; }
-        .margin-none { padding: 0; }
-
-        /* Toast notification */
-        #toast {
-            transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s ease;
-        }
-
-        /* Optimalisasi Cetak (@media print) */
-        @media print {
-            body, html {
-                background: #fff !important;
-                margin: 0 !important;
-                padding: 0 !important;
-                width: 100% !important;
-                height: auto !important;
-            }
-            /* Sembunyikan seluruh UI aplikasi kecuali area cetak */
-            #app-shell > *:not(#print-area-wrapper),
-            .no-print {
-                display: none !important;
-            }
-            #app-shell {
-                max-width: none !important;
-                box-shadow: none !important;
-                margin: 0 !important;
-                min-height: auto !important;
-                background: #fff !important;
-            }
-            #print-area-wrapper {
-                display: block !important;
-                position: static !important;
-                width: 100% !important;
-                margin: 0 !important;
-                padding: 0 !important;
-            }
-            .paper-canvas {
-                box-shadow: none !important;
-                border: none !important;
-                margin: 0 auto !important;
-                max-width: none !important;
-                min-height: auto !important;
-            }
-            .print-copy-page {
-                page-break-after: always;
-            }
-            .print-copy-page:last-child {
-                page-break-after: auto;
-            }
-            /* Ukuran spesifik thermal saat dicetak */
-            .paper-58mm { width: 58mm !important; }
-            .paper-80mm { width: 80mm !important; }
-            .paper-a4 { width: 100% !important; }
-            .paper-f4 { width: 100% !important; }
-        }
-    </style>
-    <!-- Style dinamis @page akan diinjeksi lewat JavaScript -->
-    <style id="dynamic-page-style"></style>
+    /* Paper size previews */
+    .paper-a4 { max-width: 210mm; }
+    .paper-f4 { max-width: 215mm; }
+    .paper-58mm { max-width: 58mm; font-family: 'Courier New', monospace; font-size: 11px; }
+    .paper-80mm { max-width: 80mm; font-family: 'Courier New', monospace; font-size: 12px; }
+  </style>
 </head>
-<body>
+<body class="text-slate-800 pb-24">
 
-<div id="app-shell">
-    <!-- Toast / Notifikasi Melayang (Tanpa alert) -->
-    <div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 max-w-[90%] w-[360px] bg-slate-900 text-white text-sm font-medium px-4 py-3 rounded-2xl shadow-xl flex items-center gap-2.5 opacity-0 -translate-y-4 pointer-events-none no-print">
-        <i id="toast-icon" data-lucide="info" class="w-4 h-4 shrink-0 text-sky-400"></i>
-        <span id="toast-message">Pesan notifikasi</span>
+  <!-- Header E-Wallet Style -->
+  <header class="bg-blue-600 text-white px-4 pt-5 pb-12 rounded-b-3xl shadow-md sticky top-0 z-20">
+    <div class="max-w-md mx-auto flex items-center justify-between">
+      <div>
+        <h1 class="text-lg font-bold tracking-tight flex items-center gap-2">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path>
+          </svg>
+          CetakUSB OTG
+        </h1>
+        <p class="text-xs text-blue-100 mt-0.5">Cetak PDF, Gambar & Struk dari HP</p>
+      </div>
+      <div id="usb-badge" class="bg-blue-700/80 text-[11px] px-3 py-1 rounded-full flex items-center gap-1.5 border border-blue-400/30">
+        <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+        <span>Siap OTG</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="max-w-md mx-auto px-4 -mt-8 relative z-30 space-y-4">
+
+    <!-- Quick Paper Size Card -->
+    <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
+      <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2.5">Ukuran Kertas</label>
+      <div class="grid grid-cols-4 gap-2">
+        <button onclick="setPaper('a4')" id="btn-a4" class="paper-btn active py-2 px-1 rounded-xl text-xs font-semibold border border-blue-600 bg-blue-50 text-blue-700 transition">A4</button>
+        <button onclick="setPaper('f4')" id="btn-f4" class="paper-btn py-2 px-1 rounded-xl text-xs font-semibold border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition">F4</button>
+        <button onclick="setPaper('58mm')" id="btn-58mm" class="paper-btn py-2 px-1 rounded-xl text-xs font-semibold border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition">58mm</button>
+        <button onclick="setPaper('80mm')" id="btn-80mm" class="paper-btn py-2 px-1 rounded-xl text-xs font-semibold border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition">80mm</button>
+      </div>
     </div>
 
-    <!-- HEADER BIRU ELEGAN -->
-    <header class="header-curve text-white pt-5 pb-12 px-5 no-print">
-        <div class="flex items-center justify-between mb-4">
-            <div class="flex items-center gap-2.5">
-                <div class="w-10 h-10 bg-white/20 backdrop-blur-md rounded-2xl flex items-center justify-center border border-white/25">
-                    <i data-lucide="printer" class="w-5 h-5 text-white"></i>
-                </div>
-                <div>
-                    <h1 class="text-lg font-bold tracking-tight leading-tight">CetakUSB</h1>
-                    <p class="text-[11px] text-sky-100 font-medium">OTG Direct Print</p>
-                </div>
-            </div>
-            <!-- Status Badge -->
-            <div id="connection-badge" class="bg-white/15 backdrop-blur-md border border-white/25 px-3 py-1.5 rounded-full flex items-center gap-1.5 text-xs font-semibold">
-                <span id="status-dot" class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-                <span id="status-text">Siap Cetak</span>
-            </div>
-        </div>
-        <p class="text-xs text-blue-100/90 leading-relaxed">
-            Cetak dokumen, foto, &amp; struk langsung dari HP ke printer via kabel USB OTG.
-        </p>
-    </header>
+    <!-- TAB 1: LAMPIRKAN FILE (PDF / GAMBAR) -->
+    <section id="tab-file" class="tab-content space-y-4">
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
+        <label for="file-input" class="flex flex-col items-center justify-center w-full h-36 border-2 border-dashed border-blue-300 rounded-2xl bg-blue-50/50 cursor-pointer hover:bg-blue-50 transition active:scale-[0.99]">
+          <div class="flex flex-col items-center justify-center pt-2 pb-2 text-center px-4">
+            <svg class="w-10 h-10 mb-2 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path>
+            </svg>
+            <p class="text-sm font-semibold text-blue-700">Pilih File PDF atau Gambar</p>
+            <p class="text-[11px] text-slate-500 mt-1">Mendukung PDF multi-halaman, JPG, PNG</p>
+          </div>
+          <input id="file-input" type="file" accept="application/pdf,image/png,image/jpeg,image/webp" class="hidden" onchange="handleFileSelect(event)" />
+        </label>
 
-    <!-- KARTU AKSI CEPAT MELAYANG (Ala E-Wallet) -->
-    <div class="px-4 -mt-8 mb-4 z-10 no-print">
-        <div class="bg-white rounded-2xl shadow-md border border-slate-100 p-3 grid grid-cols-4 gap-2 text-center">
-            <button onclick="document.getElementById('file-input').click()" class="flex flex-col items-center gap-1.5 p-2 rounded-xl hover:bg-blue-50 active:scale-95 transition">
-                <div class="w-11 h-11 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center">
-                    <i data-lucide="image-plus" class="w-5 h-5"></i>
-                </div>
-                <span class="text-[11px] font-semibold text-slate-700">Pilih File</span>
-            </button>
-            <button onclick="switchTab('tab-text')" class="flex flex-col items-center gap-1.5 p-2 rounded-xl hover:bg-blue-50 active:scale-95 transition">
-                <div class="w-11 h-11 rounded-full bg-sky-100 text-sky-700 flex items-center justify-center">
-                    <i data-lucide="receipt" class="w-5 h-5"></i>
-                </div>
-                <span class="text-[11px] font-semibold text-slate-700">Struk Cepat</span>
-            </button>
-            <button onclick="connectWebUSB()" class="flex flex-col items-center gap-1.5 p-2 rounded-xl hover:bg-blue-50 active:scale-95 transition">
-                <div class="w-11 h-11 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center">
-                    <i data-lucide="usb" class="w-5 h-5"></i>
-                </div>
-                <span class="text-[11px] font-semibold text-slate-700">WebUSB</span>
-            </button>
-            <button onclick="switchTab('tab-guide')" class="flex flex-col items-center gap-1.5 p-2 rounded-xl hover:bg-blue-50 active:scale-95 transition">
-                <div class="w-11 h-11 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center">
-                    <i data-lucide="help-circle" class="w-5 h-5"></i>
-                </div>
-                <span class="text-[11px] font-semibold text-slate-700">Panduan</span>
-            </button>
+        <!-- File Info & Loading -->
+        <div id="file-status" class="hidden mt-3 p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-9 h-9 rounded-lg bg-blue-100 text-blue-600 flex items-center justify-center shrink-0">
+              <svg id="file-icon" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+              </svg>
+            </div>
+            <div class="min-w-0">
+              <p id="file-name" class="text-xs font-semibold text-slate-800 truncate">dokumen.pdf</p>
+              <p id="file-meta" class="text-[11px] text-slate-500">Memuat...</p>
+            </div>
+          </div>
+          <button onclick="clearFile()" class="text-xs text-red-600 font-semibold px-2.5 py-1.5 rounded-lg hover:bg-red-50 shrink-0">Hapus</button>
         </div>
+
+        <!-- Progress bar for PDF rendering -->
+        <div id="pdf-progress-wrap" class="hidden mt-3">
+          <div class="flex justify-between text-[11px] text-slate-600 mb-1">
+            <span id="pdf-progress-text">Merender halaman PDF...</span>
+            <span id="pdf-progress-pct">0%</span>
+          </div>
+          <div class="w-full bg-slate-200 rounded-full h-1.5 overflow-hidden">
+            <div id="pdf-progress-bar" class="bg-blue-600 h-1.5 rounded-full transition-all duration-200" style="width: 0%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Print Quality Selector for PDF -->
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 flex items-center justify-between">
+        <div>
+          <p class="text-xs font-semibold text-slate-700">Kualitas Render PDF</p>
+          <p class="text-[11px] text-slate-500">Tinggi = lebih tajam, sedikit lebih lama</p>
+        </div>
+        <select id="pdf-scale" class="text-xs font-semibold border border-slate-200 rounded-xl px-3 py-2 bg-slate-50 text-slate-700 outline-none focus:border-blue-500" onchange="reRenderPdfIfLoaded()">
+          <option value="1.5">Standar (Cepat)</option>
+          <option value="2.0" selected>Tinggi (Tajam)</option>
+          <option value="2.5">Ekstra Tajam</option>
+        </select>
+      </div>
+    </section>
+
+    <!-- TAB 2: TEKS CEPAT / STRUK -->
+    <section id="tab-text" class="tab-content hidden space-y-4">
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-3">
+        <div class="flex items-center justify-between">
+          <label class="text-xs font-semibold text-slate-600">Teks / Struk Kasir</label>
+          <button onclick="insertTemplateStruk()" class="text-[11px] font-semibold text-blue-600 bg-blue-50 px-2.5 py-1 rounded-lg hover:bg-blue-100">Isi Contoh Struk</button>
+        </div>
+        <textarea id="quick-text" rows="8" placeholder="Ketik atau tempel teks yang ingin dicetak di sini..." class="w-full p-3 text-xs font-mono border border-slate-200 rounded-xl bg-slate-50 focus:bg-white focus:border-blue-500 outline-none" oninput="updateTextPreview()"></textarea>
+        <button onclick="printWebUSB()" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center justify-center gap-2 transition active:scale-[0.98]">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
+          </svg>
+          Cetak Langsung WebUSB (Printer Thermal)
+        </button>
+      </div>
+    </section>
+
+        <!-- TAB 3: PANDUAN OTG -->
+    <section id="tab-guide" class="tab-content hidden space-y-3">
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-3 text-xs leading-relaxed text-slate-600">
+        <h2 class="text-sm font-bold text-slate-800">Cara Cetak PDF & Gambar via USB OTG</h2>
+        <ol class="list-decimal pl-4 space-y-2">
+          <li><strong>Aktifkan OTG di HP Android:</strong> Buka <em>Pengaturan</em> &rarr; <em>Pengaturan Tambahan / Sistem</em> &rarr; aktifkan <strong>Koneksi OTG</strong>.</li>
+          <li><strong>Sambungkan Printer:</strong> Hubungkan kabel USB printer ke adaptor OTG lalu colok ke HP.</li>
+          <li><strong>Pastikan Layanan Cetak Aktif:</strong> Jika printer tinta (Epson/Canon/HP) tidak langsung terbaca oleh <em>Default Print Service</em>, instal aplikasi <strong>NokoPrint</strong> atau <strong>Mopria Print Service</strong> dari Play Store.</li>
+          <li><strong>Lampirkan File:</strong> Di tab <strong>File</strong>, pilih PDF atau gambar. Tunggu hingga semua halaman PDF muncul di pratinjau.</li>
+          <li><strong>Tekan Tombol Cetak:</strong> Tekan tombol bulat <strong>CETAK</strong> di bawah. Pilih printer USB OTG Anda, lalu pastikan ukuran kertas sesuai.</li>
+        </ol>
+        <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-[11px]">
+          <strong>Tips:</strong> File PDF di aplikasi ini dirender otomatis menjadi gambar tajam agar tidak menjadi layar kosong saat dicetak dari browser HP.
+        </div>
+      </div>
+    </section>
+
+    <!-- AREA PRATINJAU CETAK (Selalu terlihat saat ada konten) -->
+    <section class="space-y-2">
+      <div class="flex items-center justify-between px-1">
+        <h3 class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Pratinjau Cetak</h3>
+        <span id="preview-size-label" class="text-[11px] font-semibold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-md">Kertas: A4</span>
+      </div>
+
+      <div class="bg-slate-200/70 rounded-2xl p-3 border border-slate-300/60 overflow-x-auto">
+        <div id="print-area" class="paper-a4 mx-auto bg-white shadow-md rounded-lg overflow-hidden min-h-[160px] flex flex-col items-center justify-center p-4 transition-all">
+          <div id="empty-state" class="text-center py-8 text-slate-400">
+            <svg class="w-10 h-10 mx-auto mb-2 opacity-60" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+            </svg>
+            <p class="text-xs font-medium">Belum ada file atau teks</p>
+            <p class="text-[11px] mt-0.5">Lampirkan PDF/gambar di atas untuk melihat pratinjau</p>
+          </div>
+
+          <!-- Container untuk hasil render PDF -->
+          <div id="pdf-preview-container" class="hidden w-full space-y-3"></div>
+
+          <!-- Container untuk Gambar -->
+          <img id="image-preview" class="hidden print-image-item w-full h-auto rounded" alt="Pratinjau Gambar" />
+
+          <!-- Container untuk Teks Cepat -->
+          <pre id="text-preview" class="hidden w-full whitespace-pre-wrap break-words text-left text-slate-900 font-mono text-xs leading-relaxed"></pre>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed top-20 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-xs font-medium px-4 py-2.5 rounded-full shadow-lg opacity-0 pointer-events-none transition-opacity duration-200 z-50 whitespace-nowrap">
+    Pesan notifikasi
+  </div>
+
+  <!-- Bottom Navigation Bar (E-Wallet Style with Central Print Button) -->
+  <nav class="fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 px-2 pb-safe z-40 shadow-[0_-4px_20px_rgba(0,0,0,0.05)]">
+    <div class="max-w-md mx-auto grid grid-cols-5 items-center h-16">
+      <button onclick="switchTab('file')" id="nav-file" class="nav-btn flex flex-col items-center justify-center text-blue-600">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path>
+        </svg>
+        <span class="text-[10px] font-semibold mt-1">File</span>
+      </button>
+
+      <button onclick="switchTab('text')" id="nav-text" class="nav-btn flex flex-col items-center justify-center text-slate-400">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+        </svg>
+        <span class="text-[10px] font-semibold mt-1">Teks</span>
+      </button>
+
+      <!-- Central Circular Print Button -->
+      <div class="flex justify-center -mt-6">
+        <button onclick="triggerPrint()" class="w-14 h-14 rounded-full bg-blue-600 hover:bg-blue-700 text-white shadow-lg shadow-blue-600/40 flex flex-col items-center justify-center border-4 border-white active:scale-95 transition">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path>
+          </svg>
+        </button>
+      </div>
+
+      <button onclick="switchTab('guide')" id="nav-guide" class="nav-btn flex flex-col items-center justify-center text-slate-400">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+        </svg>
+        <span class="text-[10px] font-semibold mt-1">Panduan</span>
+      </button>
+
+      <button onclick="clearAll()" class="nav-btn flex flex-col items-center justify-center text-slate-400 hover:text-red-500">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+        </svg>
+        <span class="text-[10px] font-semibold mt-1">Bersihkan</span>
+      </button>
     </div>
+  </nav>
 
-    <!-- KONTEN UTAMA -->
-    <main class="flex-1 px-4 pb-24">
-        
-        <!-- ==================== TAB 1: BERANDA / CETAK ==================== -->
-        <section id="tab-home" class="space-y-4">
-            <!-- Area Upload File (Drag & Drop) -->
-            <div id="drop-zone" class="no-print bg-white border-2 border-dashed border-blue-200 rounded-2xl p-5 text-center cursor-pointer hover:border-blue-500 hover:bg-blue-50/40 transition" onclick="document.getElementById('file-input').click()">
-                <input type="file" id="file-input" class="hidden" accept="image/jpeg,image/png,image/webp,text/plain,.txt,.md,.csv">
-                <div class="w-12 h-12 mx-auto mb-2.5 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center">
-                    <i data-lucide="upload-cloud" class="w-6 h-6"></i>
-                </div>
-                <h3 class="text-sm font-bold text-slate-800">Unggah Gambar atau Teks</h3>
-                <p class="text-xs text-slate-500 mt-1">Ketuk untuk pilih file (JPG, PNG, WEBP, TXT)</p>
-                <div id="file-name-badge" class="hidden mt-3 inline-flex items-center gap-1.5 bg-blue-100 text-blue-800 text-xs font-semibold px-3 py-1 rounded-full">
-                    <i data-lucide="file-check" class="w-3.5 h-3.5"></i>
-                    <span id="file-name-text" class="truncate max-w-[200px]"></span>
-                </div>
-            </div>
+  <!-- Dynamic @page style tag updated by JS -->
+  <style id="dynamic-page-style">
+    @page { size: A4; margin: 5mm; }
+  </style>
 
-            <!-- Pengaturan Cetak Cepat -->
-            <div class="no-print bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-3.5">
-                <div class="flex items-center justify-between">
-                    <h2 class="text-sm font-bold text-slate-800 flex items-center gap-1.5">
-                        <i data-lucide="sliders-horizontal" class="w-4 h-4 text-blue-600"></i>
-                        Pengaturan Cetak
-                    </h2>
-                    <button onclick="resetPreview()" class="text-xs font-semibold text-rose-600 hover:underline">Reset</button>
-                </div>
+  <script>
+    let currentPaper = 'a4';
+    let currentMode = 'empty'; // 'pdf', 'image', 'text', 'empty'
+    let loadedPdfData = null;  // ArrayBuffer for re-rendering PDF when quality changes
+    let loadedPdfName = '';
 
-                <!-- Pilihan Ukuran Kertas -->
-                <div>
-                    <label class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block mb-1.5">Ukuran Kertas</label>
-                    <div class="grid grid-cols-4 gap-1.5">
-                        <button type="button" data-paper="a4" class="paper-btn active py-2 rounded-xl text-xs font-bold border border-blue-600 bg-blue-600 text-white transition">A4</button>
-                        <button type="button" data-paper="f4" class="paper-btn py-2 rounded-xl text-xs font-bold border border-slate-200 bg-slate-50 text-slate-700 transition">F4</button>
-                        <button type="button" data-paper="58mm" class="paper-btn py-2 rounded-xl text-xs font-bold border border-slate-200 bg-slate-50 text-slate-700 transition">58mm</button>
-                        <button type="button" data-paper="80mm" class="paper-btn py-2 rounded-xl text-xs font-bold border border-slate-200 bg-slate-50 text-slate-700 transition">80mm</button>
-                    </div>
-                </div>
-
-                <!-- Baris Grid Pengaturan Lainnya -->
-                <div class="grid grid-cols-2 gap-3">
-                    <!-- Orientasi -->
-                    <div>
-                        <label class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block mb-1">Orientasi</label>
-                        <select id="opt-orientation" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
-                            <option value="portrait">Portrait (Tegak)</option>
-                            <option value="landscape">Landscape (Mendatar)</option>
-                        </select>
-                    </div>
-                    <!-- Jumlah Salinan -->
-                    <div>
-                        <label class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block mb-1">Jumlah Salinan</label>
-                        <div class="flex items-center border border-slate-200 rounded-xl bg-slate-50 overflow-hidden">
-                            <button type="button" onclick="changeCopies(-1)" class="px-3 py-2 text-slate-600 font-bold hover:bg-slate-200">-</button>
-                            <input type="number" id="opt-copies" value="1" min="1" max="20" class="w-full text-center bg-transparent text-xs font-bold text-slate-800 focus:outline-none" readonly>
-                            <button type="button" onclick="changeCopies(1)" class="px-3 py-2 text-slate-600 font-bold hover:bg-slate-200">+</button>
-                        </div>
-                    </div>
-                    <!-- Filter Warna -->
-                    <div>
-                        <label class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block mb-1">Mode Warna</label>
-                        <select id="opt-filter" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
-                            <option value="normal">Warna Asli</option>
-                            <option value="bw">Hitam Putih (Grayscale)</option>
-                            <option value="hc">High Contrast (Scan/Thermal)</option>
-                        </select>
-                    </div>
-                    <!-- Margin -->
-                    <div>
-                        <label class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block mb-1">Margin</label>
-                        <select id="opt-margin" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
-                            <option value="normal">Normal</option>
-                            <option value="none">Tanpa Margin</option>
-                        </select>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Kanvas Pratinjau Kertas Virtual (Area yang dicetak) -->
-            <div class="bg-slate-200/70 rounded-2xl p-4 no-print-bg">
-                <div class="flex items-center justify-between mb-2.5 no-print">
-                    <span class="text-xs font-bold text-slate-600 flex items-center gap-1">
-                        <i data-lucide="eye" class="w-3.5 h-3.5"></i> Pratinjau Kertas
-                    </span>
-                    <span id="paper-label" class="text-[11px] font-semibold bg-white px-2.5 py-0.5 rounded-full text-slate-600 shadow-sm">A4 • Portrait</span>
-                </div>
-
-                <!-- Wrapper khusus @media print -->
-                <div id="print-area-wrapper">
-                    <div id="paper-preview" class="paper-canvas paper-a4 margin-normal">
-                        <!-- Konten default / placeholder -->
-                        <div id="preview-empty" class="h-full min-h-[240px] flex flex-col items-center justify-center text-center text-slate-400 p-4">
-                            <i data-lucide="file-text" class="w-10 h-10 mb-2 opacity-50"></i>
-                            <p class="text-xs font-medium">Belum ada dokumen atau gambar.</p>
-                            <p class="text-[10px] mt-1">Pilih file di atas atau gunakan tab Teks Cepat.</p>
-                        </div>
-                        <div id="preview-content" class="hidden w-full h-full"></div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Tombol Aksi Cetak -->
-            <div class="no-print space-y-2.5 pt-1">
-                <button onclick="executeSystemPrint()" class="w-full bg-gradient-to-r from-blue-700 to-sky-600 hover:from-blue-800 hover:to-sky-700 text-white font-bold py-3.5 rounded-2xl shadow-lg shadow-blue-500/25 flex items-center justify-center gap-2 active:scale-[0.98] transition">
-                    <i data-lucide="printer" class="w-5 h-5"></i>
-                    <span>Cetak Sekarang (OTG / Sistem)</span>
-                </button>
-                <button onclick="connectWebUSB()" id="btn-webusb" class="w-full bg-white border-2 border-blue-600 text-blue-700 font-bold py-3 rounded-2xl flex items-center justify-center gap-2 hover:bg-blue-50 active:scale-[0.98] transition">
-                    <i data-lucide="usb" class="w-4 h-4"></i>
-                    <span id="btn-webusb-text">Koneksi WebUSB (Printer Thermal)</span>
-                </button>
-            </div>
-        </section>
-
-        <!-- ==================== TAB 2: TEKS CEPAT ==================== -->
-        <section id="tab-text" class="hidden space-y-4 no-print">
-            <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-3">
-                <div class="flex items-center justify-between">
-                    <h2 class="text-sm font-bold text-slate-800 flex items-center gap-1.5">
-                        <i data-lucide="receipt" class="w-4 h-4 text-blue-600"></i>
-                        Editor Struk / Teks Cepat
-                    </h2>
-                    <button onclick="loadReceiptTemplate()" class="text-[11px] font-semibold bg-blue-50 text-blue-700 px-2.5 py-1 rounded-full hover:bg-blue-100">Contoh Struk</button>
-                </div>
-                <p class="text-xs text-slate-500">Tulis catatan, label pengiriman, atau struk kasir. Gunakan tombol di bawah untuk memasukkannya ke pratinjau cetak.</p>
-
-                <input type="text" id="quick-title" placeholder="Judul Dokumen (opsional, mis: STRUK BELANJA)" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500">
-                
-                <textarea id="quick-body" rows="10" placeholder="Ketik isi teks atau struk di sini..." class="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs font-mono text-slate-800 leading-relaxed focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
-
-                <div class="grid grid-cols-2 gap-2.5 pt-1">
-                    <button onclick="clearQuickText()" class="py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50">Bersihkan</button>
-                    <button onclick="applyQuickTextToPreview()" class="py-2.5 rounded-xl bg-blue-600 text-white text-xs font-bold shadow-md shadow-blue-500/20 hover:bg-blue-700 flex items-center justify-center gap-1.5">
-                        <i data-lucide="arrow-right-circle" class="w-4 h-4"></i>
-                        Kirim ke Pratinjau
-                    </button>
-                </div>
-            </div>
-        </section>
-
-        <!-- ==================== TAB 3: PANDUAN OTG ==================== -->
-        <section id="tab-guide" class="hidden space-y-3 no-print">
-            <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
-                <h2 class="text-sm font-bold text-slate-800 mb-3 flex items-center gap-1.5">
-                    <i data-lucide="book-open" class="w-4 h-4 text-blue-600"></i>
-                    Cara Cetak via Kabel USB OTG
-                </h2>
-                
-                <div class="space-y-3.5">
-                    <!-- Langkah 1 -->
-                    <div class="flex gap-3">
-                        <div class="w-7 h-7 rounded-full bg-blue-600 text-white text-xs font-bold flex items-center justify-center shrink-0">1</div>
-                        <div>
-                            <h3 class="text-xs font-bold text-slate-800">Aktifkan Koneksi OTG di HP</h3>
-                            <p class="text-[11px] text-slate-500 mt-0.5 leading-relaxed">Buka <b>Pengaturan HP</b> &gt; cari <b>OTG</b> (biasanya di menu Pengaturan Tambahan / Koneksi) lalu aktifkan. (Beberapa HP seperti Samsung/Xiaomi aktif otomatis).</p>
-                        </div>
-                    </div>
-                    <!-- Langkah 2 -->
-                    <div class="flex gap-3">
-                        <div class="w-7 h-7 rounded-full bg-blue-600 text-white text-xs font-bold flex items-center justify-center shrink-0">2</div>
-                        <div>
-                            <h3 class="text-xs font-bold text-slate-800">Sambungkan Kabel USB Printer</h3>
-                            <p class="text-[11px] text-slate-500 mt-0.5 leading-relaxed">Pastikan printer dalam keadaan menyala. Hubungkan kabel USB printer ke adaptor <b>OTG</b>, lalu colokkan ke port charger HP.</p>
-                        </div>
-                    </div>
-                    <!-- Langkah 3 -->
-                    <div class="flex gap-3">
-                        <div class="w-7 h-7 rounded-full bg-blue-600 text-white text-xs font-bold flex items-center justify-center shrink-0">3</div>
-                        <div>
-                            <h3 class="text-xs font-bold text-slate-800">Gunakan Default Print Service</h3>
-                            <p class="text-[11px] text-slate-500 mt-0.5 leading-relaxed">Saat menekan tombol <b>"Cetak Sekarang"</b>, sistem Android akan membuka dialog cetak. Pastikan layanan cetak bawaan Android aktif untuk mendeteksi printer modern.</p>
-                        </div>
-                    </div>
-                    <!-- Langkah 4 -->
-                    <div class="flex gap-3">
-                        <div class="w-7 h-7 rounded-full bg-amber-500 text-white text-xs font-bold flex items-center justify-center shrink-0">4</div>
-                        <div>
-                            <h3 class="text-xs font-bold text-slate-800">Tips Printer Tipe Lama / Inkjet</h3>
-                            <p class="text-[11px] text-slate-500 mt-0.5 leading-relaxed">Jika printer tidak terdeteksi langsung oleh browser, pasang aplikasi driver pendukung dari Play Store seperti <b>NokoPrint</b>, <b>PrinterShare</b>, atau <b>Mopria Print Service</b>.</p>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="bg-blue-50 border border-blue-100 rounded-2xl p-4 text-xs text-blue-900">
-                <div class="font-bold flex items-center gap-1.5 mb-1">
-                    <i data-lucide="usb" class="w-4 h-4"></i> Catatan WebUSB (Printer Thermal)
-                </div>
-                <p class="text-[11px] leading-relaxed text-blue-800">
-                    Fitur <b>WebUSB</b> hanya didukung oleh browser berbasis Chromium (seperti Google Chrome di Android/Desktop) dan memerlukan koneksi HTTPS. Jika printer thermal Anda terdeteksi, Anda dapat mengirim perintah teks ESC/POS langsung tanpa driver.
-                </p>
-            </div>
-        </section>
-    </main>
-
-    <!-- BOTTOM NAVIGATION BAR -->
-    <nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[480px] bg-white border-t border-slate-200/80 px-6 py-2 flex items-center justify-between z-30 no-print">
-        <button data-tab="tab-home" class="nav-btn flex flex-col items-center gap-1 text-blue-600 transition w-20">
-            <i data-lucide="home" class="w-5 h-5"></i>
-            <span class="text-[10px] font-bold">Beranda</span>
-        </button>
-        <button data-tab="tab-text" class="nav-btn flex flex-col items-center gap-1 text-slate-400 hover:text-slate-600 transition w-20">
-            <i data-lucide="file-edit" class="w-5 h-5"></i>
-            <span class="text-[10px] font-semibold">Teks Cepat</span>
-        </button>
-        <button data-tab="tab-guide" class="nav-btn flex flex-col items-center gap-1 text-slate-400 hover:text-slate-600 transition w-20">
-            <i data-lucide="book-open" class="w-5 h-5"></i>
-            <span class="text-[10px] font-semibold">Panduan OTG</span>
-        </button>
-    </nav>
-</div>
-
-<script>
-    // Inisialisasi ikon Lucide
-    lucide.createIcons();
-
-    // State Aplikasi
-    const state = {
-        paper: 'a4',
-        orientation: 'portrait',
-        copies: 1,
-        filter: 'normal',
-        margin: 'normal',
-        contentType: null, // 'image' | 'text' | null
-        contentData: null,
-        usbDevice: null
-    };
-
-    // Helper: Tampilkan Toast Notifikasi
-    let toastTimer;
-    function showToast(message, type = 'info') {
-        const toast = document.getElementById('toast');
-        const msgEl = document.getElementById('toast-message');
-        const iconEl = document.getElementById('toast-icon');
-        
-        msgEl.textContent = message;
-        if (type === 'success') {
-            iconEl.setAttribute('data-lucide', 'check-circle-2');
-            iconEl.className = 'w-4 h-4 shrink-0 text-emerald-400';
-        } else if (type === 'error') {
-            iconEl.setAttribute('data-lucide', 'alert-circle');
-            iconEl.className = 'w-4 h-4 shrink-0 text-rose-400';
-        } else {
-            iconEl.setAttribute('data-lucide', 'info');
-            iconEl.className = 'w-4 h-4 shrink-0 text-sky-400';
-        }
-        lucide.createIcons();
-
-        toast.classList.remove('opacity-0', '-translate-y-4', 'pointer-events-none');
-        clearTimeout(toastTimer);
-        toastTimer = setTimeout(() => {
-            toast.classList.add('opacity-0', '-translate-y-4', 'pointer-events-none');
-        }, 3500);
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      toast.textContent = msg;
+      toast.classList.remove('opacity-0');
+      setTimeout(() => toast.classList.add('opacity-0'), 2600);
     }
 
-    // Navigasi Tab
-    function switchTab(tabId) {
-        ['tab-home', 'tab-text', 'tab-guide'].forEach(id => {
-            document.getElementById(id).classList.toggle('hidden', id !== tabId);
-        });
-        document.querySelectorAll('.nav-btn').forEach(btn => {
-            const isActive = btn.dataset.tab === tabId;
-            btn.classList.toggle('text-blue-600', isActive);
-            btn.classList.toggle('text-slate-400', !isActive);
-            btn.querySelector('span').classList.toggle('font-bold', isActive);
-            btn.querySelector('span').classList.toggle('font-semibold', !isActive);
-        });
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+    function switchTab(tabName) {
+      document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+      document.getElementById('tab-' + tabName).classList.remove('hidden');
+
+      document.querySelectorAll('.nav-btn').forEach(el => {
+        el.classList.remove('text-blue-600');
+        el.classList.add('text-slate-400');
+      });
+      const activeNav = document.getElementById('nav-' + tabName);
+      if (activeNav) {
+        activeNav.classList.remove('text-slate-400');
+        activeNav.classList.add('text-blue-600');
+      }
+
+      if (tabName === 'text' && document.getElementById('quick-text').value.trim()) {
+        updateTextPreview();
+      }
     }
 
-    document.querySelectorAll('.nav-btn').forEach(btn => {
-        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
-    });
+    function setPaper(size) {
+      currentPaper = size;
+      document.querySelectorAll('.paper-btn').forEach(btn => {
+        btn.classList.remove('border-blue-600', 'bg-blue-50', 'text-blue-700');
+        btn.classList.add('border-slate-200', 'bg-white', 'text-slate-600');
+      });
+      const activeBtn = document.getElementById('btn-' + size);
+      activeBtn.classList.remove('border-slate-200', 'bg-white', 'text-slate-600');
+      activeBtn.classList.add('border-blue-600', 'bg-blue-50', 'text-blue-700');
 
-    // Pengaturan Ukuran Kertas
-    document.querySelectorAll('.paper-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-            document.querySelectorAll('.paper-btn').forEach(b => {
-                b.className = 'paper-btn py-2 rounded-xl text-xs font-bold border border-slate-200 bg-slate-50 text-slate-700 transition';
-            });
-            btn.className = 'paper-btn active py-2 rounded-xl text-xs font-bold border border-blue-600 bg-blue-600 text-white transition';
-            state.paper = btn.dataset.paper;
-            updatePreviewStyles();
-        });
-    });
+      const printArea = document.getElementById('print-area');
+      printArea.classList.remove('paper-a4', 'paper-f4', 'paper-58mm', 'paper-80mm');
+      printArea.classList.add('paper-' + size);
 
-    document.getElementById('opt-orientation').addEventListener('change', (e) => {
-        state.orientation = e.target.value;
-        updatePreviewStyles();
-    });
+      const pageStyle = document.getElementById('dynamic-page-style');
+      const label = document.getElementById('preview-size-label');
 
-    document.getElementById('opt-filter').addEventListener('change', (e) => {
-        state.filter = e.target.value;
-        updatePreviewStyles();
-    });
-
-    document.getElementById('opt-margin').addEventListener('change', (e) => {
-        state.margin = e.target.value;
-        updatePreviewStyles();
-    });
-
-    function changeCopies(delta) {
-        const input = document.getElementById('opt-copies');
-        let val = parseInt(input.value) + delta;
-        if (val < 1) val = 1;
-        if (val > 20) val = 20;
-        input.value = val;
-        state.copies = val;
+      if (size === 'a4') {
+        pageStyle.textContent = '@page { size: A4; margin: 5mm; }';
+        label.textContent = 'Kertas: A4 (210×297mm)';
+      } else if (size === 'f4') {
+        pageStyle.textContent = '@page { size: 215mm 330mm; margin: 5mm; }';
+        label.textContent = 'Kertas: F4 (215×330mm)';
+      } else if (size === '58mm') {
+        pageStyle.textContent = '@page { size: 58mm auto; margin: 2mm; }';
+        label.textContent = 'Thermal: 58mm';
+      } else if (size === '80mm') {
+        pageStyle.textContent = '@page { size: 80mm auto; margin: 2mm; }';
+        label.textContent = 'Thermal: 80mm';
+      }
     }
 
-    // Perbarui Tampilan Kanvas Kertas & Aturan @page CSS
-    function updatePreviewStyles() {
-        const paperEl = document.getElementById('paper-preview');
-        const labelEl = document.getElementById('paper-label');
-        const dynamicStyle = document.getElementById('dynamic-page-style');
-
-        paperEl.className = 'paper-canvas';
-        paperEl.classList.add(`paper-${state.paper}`);
-        if (state.orientation === 'landscape' && (state.paper === 'a4' || state.paper === 'f4')) {
-            paperEl.classList.add('landscape');
-        }
-        paperEl.classList.add(state.margin === 'none' ? 'margin-none' : 'margin-normal');
-        if (state.filter === 'bw') paperEl.classList.add('filter-bw');
-        if (state.filter === 'hc') paperEl.classList.add('filter-hc');
-
-        const paperNames = { a4: 'A4', f4: 'F4', '58mm': '58mm Thermal', '80mm': '80mm Thermal' };
-        labelEl.textContent = `${paperNames[state.paper]} • ${state.orientation === 'portrait' ? 'Portrait' : 'Landscape'}`;
-
-        // Injeksi CSS @page dinamis untuk @media print
-        let pageSize = 'A4';
-        if (state.paper === 'f4') pageSize = '215mm 330mm';
-        if (state.paper === '58mm') pageSize = '58mm auto';
-        if (state.paper === '80mm') pageSize = '80mm auto';
-        
-        const marginCss = state.margin === 'none' ? '0mm' : (state.paper.includes('mm') ? '2mm' : '10mm');
-        dynamicStyle.textContent = `@media print { @page { size: ${pageSize} ${state.orientation}; margin: ${marginCss}; } }`;
+    function hideAllPreviews() {
+      document.getElementById('empty-state').classList.add('hidden');
+      document.getElementById('pdf-preview-container').classList.add('hidden');
+      document.getElementById('image-preview').classList.add('hidden');
+      document.getElementById('text-preview').classList.add('hidden');
     }
 
-    // Penanganan Upload File (Klik & Drag Drop)
-    const dropZone = document.getElementById('drop-zone');
-    const fileInput = document.getElementById('file-input');
+    async function handleFileSelect(event) {
+      const file = event.target.files[0];
+      if (!file) return;
 
-    dropZone.addEventListener('dragover', (e) => {
-        e.preventDefault();
-        dropZone.classList.add('border-blue-500', 'bg-blue-50');
-    });
-    dropZone.addEventListener('dragleave', () => {
-        dropZone.classList.remove('border-blue-500', 'bg-blue-50');
-    });
-    dropZone.addEventListener('drop', (e) => {
-        e.preventDefault();
-        dropZone.classList.remove('border-blue-500', 'bg-blue-50');
-        if (e.dataTransfer.files.length > 0) handleFile(e.dataTransfer.files[0]);
-    });
-    fileInput.addEventListener('change', (e) => {
-        if (e.target.files.length > 0) handleFile(e.target.files[0]);
-    });
+      const statusBox = document.getElementById('file-status');
+      const fileNameEl = document.getElementById('file-name');
+      const fileMetaEl = document.getElementById('file-meta');
+      statusBox.classList.remove('hidden');
+      fileNameEl.textContent = file.name;
 
-    function handleFile(file) {
-        const badge = document.getElementById('file-name-badge');
-        const nameText = document.getElementById('file-name-text');
-        nameText.textContent = file.name;
-        badge.classList.remove('hidden');
+      const sizeKB = (file.size / 1024).toFixed(1);
+      const sizeText = sizeKB > 1024 ? (sizeKB / 1024).toFixed(2) + ' MB' : sizeKB + ' KB';
 
-        if (file.type.startsWith('image/')) {
-            const reader = new FileReader();
-            reader.onload = (e) => {
-                state.contentType = 'image';
-                state.contentData = e.target.result;
-                renderPreview();
-                showToast('Gambar berhasil dimuat ke pratinjau', 'success');
-            };
-            reader.readAsDataURL(file);
-        } else {
-            const reader = new FileReader();
-            reader.onload = (e) => {
-                state.contentType = 'text';
-                state.contentData = e.target.result;
-                renderPreview();
-                showToast('Dokumen teks berhasil dimuat', 'success');
-            };
-            reader.readAsText(file);
-        }
-    }
-
-    function renderPreview() {
-        const emptyEl = document.getElementById('preview-empty');
-        const contentEl = document.getElementById('preview-content');
-
-        if (!state.contentData) {
-            emptyEl.classList.remove('hidden');
-            contentEl.classList.add('hidden');
-            contentEl.innerHTML = '';
-            return;
-        }
-
-        emptyEl.classList.add('hidden');
-        contentEl.classList.remove('hidden');
-
-        if (state.contentType === 'image') {
-            contentEl.innerHTML = `<img src="${state.contentData}" alt="Pratinjau Cetak" class="w-full h-auto block mx-auto object-contain">`;
-        } else {
-            const isThermal = state.paper.includes('mm');
-            contentEl.innerHTML = `<pre class="whitespace-pre-wrap break-words ${isThermal ? 'text-[11px] leading-snug' : 'text-xs leading-relaxed'} text-slate-900 font-mono m-0">${escapeHtml(state.contentData)}</pre>`;
-        }
-    }
-
-    function escapeHtml(text) {
-        return text.replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' })[m]);
-    }
-
-    function resetPreview() {
-        state.contentType = null;
-        state.contentData = null;
-        fileInput.value = '';
-        document.getElementById('file-name-badge').classList.add('hidden');
-        renderPreview();
-        showToast('Pratinjau dibersihkan', 'info');
-    }
-
-    // Fitur Tab Teks Cepat
-    function loadReceiptTemplate() {
-        document.getElementById('quick-title').value = 'TOKO MAJU JAYA';
-        document.getElementById('quick-body').value = 
-`Jl. Merdeka No. 45, Indonesia
-Telp: 0812-3456-7890
---------------------------------
-Tgl : ${new Date().toLocaleDateString('id-ID')}
-Kasir: Admin
---------------------------------
-1x Kopi Susu Gula Aren  Rp18.000
-2x Roti Bakar Coklat    Rp24.000
---------------------------------
-Total                  Rp42.000
-Tunai                  Rp50.000
-Kembali                 Rp8.000
---------------------------------
-  Terima kasih atas kunjungan
-        Anda! Sampai jumpa`;
-    }
-
-    function clearQuickText() {
-        document.getElementById('quick-title').value = '';
-        document.getElementById('quick-body').value = '';
-    }
-
-    function applyQuickTextToPreview() {
-        const title = document.getElementById('quick-title').value.trim();
-        const body = document.getElementById('quick-body').value;
-        if (!title && !body.trim()) {
-            showToast('Ketik teks terlebih dahulu', 'error');
-            return;
-        }
-        const combined = title ? `${title.toUpperCase()}\n================================\n${body}` : body;
-        state.contentType = 'text';
-        state.contentData = combined;
-        renderPreview();
-        switchTab('tab-home');
-        showToast('Teks dikirim ke pratinjau cetak', 'success');
-    }
-
-    // Eksekusi Cetak Sistem (OTG / Android Print Service)
-    function executeSystemPrint() {
-        if (!state.contentData) {
-            showToast('Pilih file atau isi teks terlebih dahulu!', 'error');
-            return;
-        }
-        updatePreviewStyles();
-
-        // Duplikasi konten jika jumlah salinan > 1
-        const wrapper = document.getElementById('print-area-wrapper');
-        const originalHtml = wrapper.innerHTML;
-
-        if (state.copies > 1) {
-            let multiHtml = '';
-            for (let i = 0; i < state.copies; i++) {
-                multiHtml += `<div class="print-copy-page">${originalHtml}</div>`;
-            }
-            wrapper.innerHTML = multiHtml;
-        }
-
-        window.print();
-
-        // Kembalikan tampilan pratinjau tunggal setelah dialog cetak selesai
-        if (state.copies > 1) {
-            wrapper.innerHTML = originalHtml;
-        }
-    }
-
-    // Koneksi WebUSB untuk Printer Thermal ESC/POS
-    async function connectWebUSB() {
-        if (!('usb' in navigator)) {
-            showToast('Browser ini tidak mendukung WebUSB. Gunakan Chrome atau tombol "Cetak Sekarang".', 'error');
-            return;
-        }
+      if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
+        fileMetaEl.textContent = `PDF • ${sizeText} • Memproses...`;
+        loadedPdfName = file.name;
         try {
-            const device = await navigator.usb.requestDevice({ filters: [] });
-            await device.open();
-            state.usbDevice = device;
-
-            const statusDot = document.getElementById('status-dot');
-            const statusText = document.getElementById('status-text');
-            const btnText = document.getElementById('btn-webusb-text');
-
-            statusDot.className = 'w-2 h-2 rounded-full bg-emerald-300';
-            statusText.textContent = 'WebUSB Terhubung';
-            btnText.textContent = `Terhubung: ${device.productName || 'Printer USB'}`;
-            
-            showToast(`Berhasil terhubung ke ${device.productName || 'Perangkat USB'}!`, 'success');
+          const arrayBuffer = await file.arrayBuffer();
+          loadedPdfData = arrayBuffer;
+          await renderPdfDocument(arrayBuffer);
         } catch (err) {
-            if (err.name === 'NotFoundError') {
-                showToast('Pemilihan perangkat USB dibatalkan.', 'info');
-            } else {
-                showToast('Gagal mengakses USB. Pastikan OTG aktif atau gunakan cetak sistem.', 'error');
-            }
+          console.error(err);
+          fileMetaEl.textContent = 'Gagal membaca file PDF';
+          showToast('File PDF tidak bisa dibuka atau terenkripsi.');
         }
+      } else if (file.type.startsWith('image/')) {
+        loadedPdfData = null;
+        const reader = new FileReader();
+        reader.onload = function(e) {
+          hideAllPreviews();
+          const img = document.getElementById('image-preview');
+          img.src = e.target.result;
+          img.classList.remove('hidden');
+          document.getElementById('print-area').classList.remove('p-4');
+          document.getElementById('print-area').classList.add('p-1');
+          currentMode = 'image';
+          fileMetaEl.textContent = `Gambar • ${sizeText} • Siap cetak`;
+          showToast('Gambar siap dicetak!');
+        };
+        reader.readAsDataURL(file);
+      } else {
+        showToast('Format file belum didukung. Gunakan PDF, JPG, atau PNG.');
+      }
     }
 
-    // Inisialisasi awal
-    updatePreviewStyles();
-</script>
+      async function renderPdfDocument(arrayBuffer) {
+      const progressWrap = document.getElementById('pdf-progress-wrap');
+      const progressBar = document.getElementById('pdf-progress-bar');
+      const progressPct = document.getElementById('pdf-progress-pct');
+      const progressText = document.getElementById('pdf-progress-text');
+      const container = document.getElementById('pdf-preview-container');
+      const scale = parseFloat(document.getElementById('pdf-scale').value) || 2.0;
+
+      progressWrap.classList.remove('hidden');
+      container.innerHTML = '';
+      hideAllPreviews();
+      container.classList.remove('hidden');
+      document.getElementById('print-area').classList.remove('p-4');
+      document.getElementById('print-area').classList.add('p-1');
+
+      const pdf = await pdfjsLib.getDocument({ data: arrayBuffer.slice(0) }).promise;
+      const totalPages = pdf.numPages;
+
+      for (let pageNum = 1; pageNum <= totalPages; pageNum++) {
+        const pct = Math.round((pageNum / totalPages) * 100);
+        progressText.textContent = `Merender halaman ${pageNum} dari ${totalPages}...`;
+        progressBar.style.width = pct + '%';
+        progressPct.textContent = pct + '%';
+
+        const page = await pdf.getPage(pageNum);
+        const viewport = page.getViewport({ scale: scale });
+
+        const pageWrapper = document.createElement('div');
+        pageWrapper.className = 'pdf-page-container bg-white border border-slate-200 rounded overflow-hidden shadow-sm';
+
+        const canvas = document.createElement('canvas');
+        const context = canvas.getContext('2d');
+        canvas.height = viewport.height;
+        canvas.width = viewport.width;
+        canvas.style.width = '100%';
+        canvas.style.height = 'auto';
+        canvas.style.display = 'block';
+
+        pageWrapper.appendChild(canvas);
+        container.appendChild(pageWrapper);
+
+        await page.render({ canvasContext: context, viewport: viewport }).promise;
+      }
+
+      currentMode = 'pdf';
+      document.getElementById('file-meta').textContent = `PDF • ${totalPages} halaman • Siap cetak`;
+      setTimeout(() => progressWrap.classList.add('hidden'), 600);
+      showToast(`PDF (${totalPages} halaman) siap dicetak!`);
+    }
+
+    async function reRenderPdfIfLoaded() {
+      if (loadedPdfData && currentMode === 'pdf') {
+        await renderPdfDocument(loadedPdfData);
+      }
+    }
+
+    function updateTextPreview() {
+      const txt = document.getElementById('quick-text').value;
+      if (!txt.trim()) {
+        if (currentMode === 'text') clearAll();
+        return;
+      }
+      hideAllPreviews();
+      const pre = document.getElementById('text-preview');
+      pre.textContent = txt;
+      pre.classList.remove('hidden');
+      document.getElementById('print-area').classList.remove('p-1');
+      document.getElementById('print-area').classList.add('p-4');
+      currentMode = 'text';
+    }
+
+    function insertTemplateStruk() {
+      const now = new Date().toLocaleString('id-ID');
+      const tpl =
+`TOKO NAJMA KOMPUTER
+Desa Numana, Kec. Wangi-Wangi Selatan
+Telp: 0852-9887-5399
+--------------------------------
+Tanggal : ${now}
+No.Nota : #TRX-${Math.floor(1000 + Math.random()*9000)}
+--------------------------------
+1x Print Dokumen A4      Rp 2.000
+1x Fotokopi F4           Rp 1.000
+--------------------------------
+TOTAL                  : Rp 3.000
+TUNAI                  : Rp 5.000
+KEMBALIAN              : Rp 2.000
+--------------------------------
+   Terima Kasih Atas Kunjungan
+      Anda di Toko Kami!`;
+      document.getElementById('quick-text').value = tpl;
+      setPaper('58mm');
+      updateTextPreview();
+      showToast('Contoh struk ditambahkan');
+    }
+
+    function clearFile() {
+      document.getElementById('file-input').value = '';
+      document.getElementById('file-status').classList.add('hidden');
+      document.getElementById('pdf-preview-container').innerHTML = '';
+      document.getElementById('image-preview').src = '';
+      loadedPdfData = null;
+      if (currentMode === 'pdf' || currentMode === 'image') {
+        hideAllPreviews();
+        document.getElementById('empty-state').classList.remove('hidden');
+        document.getElementById('print-area').classList.add('p-4');
+        currentMode = 'empty';
+      }
+    }
+
+    function clearAll() {
+      clearFile();
+      document.getElementById('quick-text').value = '';
+      hideAllPreviews();
+      document.getElementById('empty-state').classList.remove('hidden');
+      currentMode = 'empty';
+      showToast('Pratinjau dibersihkan');
+    }
+
+    function triggerPrint() {
+      if (currentMode === 'empty') {
+        showToast('Lampirkan file PDF/gambar atau isi teks terlebih dahulu!');
+        return;
+      }
+      window.print();
+    }
+
+    async function printWebUSB() {
+      const txt = document.getElementById('quick-text').value.trim();
+      if (!txt) {
+        showToast('Isi teks struk terlebih dahulu!');
+        return;
+      }
+      if (!navigator.usb) {
+        showToast('Browser ini tidak mendukung WebUSB. Gunakan Chrome Android via HTTPS.');
+        return;
+      }
+      try {
+        const device = await navigator.usb.requestDevice({ filters: [] });
+        await device.open();
+        if (device.configuration === null) {
+          await device.selectConfiguration(1);
+        }
+        await device.claimInterface(0);
+
+        const encoder = new TextEncoder();
+        const data = encoder.encode(txt + '\n\n\n\n');
+        // Cari endpoint OUT pertama
+        const iface = device.configuration.interfaces[0].alternates[0];
+        const endpoint = iface.endpoints.find(e => e.direction === 'out');
+        if (!endpoint) throw new Error('Endpoint OUT printer tidak ditemukan');
+
+        await device.transferOut(endpoint.endpointNumber, data);
+        await device.close();
+        showToast('Struk berhasil dikirim ke printer USB!');
+      } catch (err) {
+        console.error(err);
+        showToast('Gagal WebUSB: ' + (err.message || 'Cek koneksi OTG'));
+      }
+    }
+  </script>
 </body>
 </html>
