@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>CetakUSB - OTG Direct Print</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#eff6ff',
+                            100: '#dbeafe',
+                            500: '#1d4ed8',
+                            600: '#1e40af',
+                            700: '#1e3a8a',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f1f5f9;
+            margin: 0;
+            padding: 0;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* Container ala aplikasi mobile di tengah layar desktop */
+        #app-shell {
+            max-width: 480px;
+            margin: 0 auto;
+            min-height: 100vh;
+            background-color: #f8fafc;
+            position: relative;
+            box-shadow: 0 0 30px rgba(15, 23, 42, 0.08);
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Header lengkung biru elegan ala e-wallet */
+        .header-curve {
+            background: linear-gradient(135deg, #1d4ed8 0%, #0284c7 100%);
+            border-bottom-left-radius: 28px;
+            border-bottom-right-radius: 28px;
+        }
+
+        /* Area pratinjau kertas virtual */
+        .paper-canvas {
+            background: #ffffff;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+            transition: all 0.25s ease;
+            margin: 0 auto;
+            overflow: hidden;
+            position: relative;
+            border: 1px solid #e2e8f0;
+        }
+
+        /* Rasio ukuran kertas di layar pratinjau */
+        .paper-a4 { width: 100%; max-width: 280px; min-height: 396px; }
+        .paper-a4.landscape { max-width: 340px; min-height: 240px; }
+        .paper-f4 { width: 100%; max-width: 280px; min-height: 430px; }
+        .paper-f4.landscape { max-width: 340px; min-height: 221px; }
+        .paper-58mm { width: 185px; min-height: 260px; font-family: 'Courier New', monospace; }
+        .paper-80mm { width: 250px; min-height: 280px; font-family: 'Courier New', monospace; }
+
+        /* Filter cetak */
+        .filter-bw { filter: grayscale(100%); }
+        .filter-hc { filter: grayscale(100%) contrast(180%) brightness(105%); }
+
+        /* Margin cetak */
+        .margin-normal { padding: 16px; }
+        .margin-none { padding: 0; }
+
+        /* Toast notification */
+        #toast {
+            transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s ease;
+        }
+
+        /* Optimalisasi Cetak (@media print) */
+        @media print {
+            body, html {
+                background: #fff !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                width: 100% !important;
+                height: auto !important;
+            }
+            /* Sembunyikan seluruh UI aplikasi kecuali area cetak */
+            #app-shell > *:not(#print-area-wrapper),
+            .no-print {
+                display: none !important;
+            }
+            #app-shell {
+                max-width: none !important;
+                box-shadow: none !important;
+                margin: 0 !important;
+                min-height: auto !important;
+                background: #fff !important;
+            }
+            #print-area-wrapper {
+                display: block !important;
+                position: static !important;
+                width: 100% !important;
+                margin: 0 !important;
+                padding: 0 !important;
+            }
+            .paper-canvas {
+                box-shadow: none !important;
+                border: none !important;
+                margin: 0 auto !important;
+                max-width: none !important;
+                min-height: auto !important;
+            }
+            .print-copy-page {
+                page-break-after: always;
+            }
+            .print-copy-page:last-child {
+                page-break-after: auto;
+            }
+            /* Ukuran spesifik thermal saat dicetak */
+            .paper-58mm { width: 58mm !important; }
+            .paper-80mm { width: 80mm !important; }
+            .paper-a4 { width: 100% !important; }
+            .paper-f4 { width: 100% !important; }
+        }
+    </style>
+    <!-- Style dinamis @page akan diinjeksi lewat JavaScript -->
+    <style id="dynamic-page-style"></style>
+</head>
+<body>
+
+<div id="app-shell">
+    <!-- Toast / Notifikasi Melayang (Tanpa alert) -->
+    <div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 max-w-[90%] w-[360px] bg-slate-900 text-white text-sm font-medium px-4 py-3 rounded-2xl shadow-xl flex items-center gap-2.5 opacity-0 -translate-y-4 pointer-events-none no-print">
+        <i id="toast-icon" data-lucide="info" class="w-4 h-4 shrink-0 text-sky-400"></i>
+        <span id="toast-message">Pesan notifikasi</span>
+    </div>
+
+    <!-- HEADER BIRU ELEGAN -->
+    <header class="header-curve text-white pt-5 pb-12 px-5 no-print">
+        <div class="flex items-center justify-between mb-4">
+            <div class="flex items-center gap-2.5">
+                <div class="w-10 h-10 bg-white/20 backdrop-blur-md rounded-2xl flex items-center justify-center border border-white/25">
+                    <i data-lucide="printer" class="w-5 h-5 text-white"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold tracking-tight leading-tight">CetakUSB</h1>
+                    <p class="text-[11px] text-sky-100 font-medium">OTG Direct Print</p>
+                </div>
+            </div>
+            <!-- Status Badge -->
+            <div id="connection-badge" class="bg-white/15 backdrop-blur-md border border-white/25 px-3 py-1.5 rounded-full flex items-center gap-1.5 text-xs font-semibold">
+                <span id="status-dot" class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                <span id="status-text">Siap Cetak</span>
+            </div>
+        </div>
+        <p class="text-xs text-blue-100/90 leading-relaxed">
+            Cetak dokumen, foto, &amp; struk langsung dari HP ke printer via kabel USB OTG.
+        </p>
+    </header>
+
+    <!-- KARTU AKSI CEPAT MELAYANG (Ala E-Wallet) -->
+    <div class="px-4 -mt-8 mb-4 z-10 no-print">
+        <div class="bg-white rounded-2xl shadow-md border border-slate-100 p-3 grid grid-cols-4 gap-2 text-center">
+            <button onclick="document.getElementById('file-input').click()" class="flex flex-col items-center gap-1.5 p-2 rounded-xl hover:bg-blue-50 active:scale-95 transition">
+                <div class="w-11 h-11 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center">
+                    <i data-lucide="image-plus" class="w-5 h-5"></i>
+                </div>
+                <span class="text-[11px] font-semibold text-slate-700">Pilih File</span>
+            </button>
+            <button onclick="switchTab('tab-text')" class="flex flex-col items-center gap-1.5 p-2 rounded-xl hover:bg-blue-50 active:scale-95 transition">
+                <div class="w-11 h-11 rounded-full bg-sky-100 text-sky-700 flex items-center justify-center">
+                    <i data-lucide="receipt" class="w-5 h-5"></i>
+                </div>
+                <span class="text-[11px] font-semibold text-slate-700">Struk Cepat</span>
+            </button>
+            <button onclick="connectWebUSB()" class="flex flex-col items-center gap-1.5 p-2 rounded-xl hover:bg-blue-50 active:scale-95 transition">
+                <div class="w-11 h-11 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center">
+                    <i data-lucide="usb" class="w-5 h-5"></i>
+                </div>
+                <span class="text-[11px] font-semibold text-slate-700">WebUSB</span>
+            </button>
+            <button onclick="switchTab('tab-guide')" class="flex flex-col items-center gap-1.5 p-2 rounded-xl hover:bg-blue-50 active:scale-95 transition">
+                <div class="w-11 h-11 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                    <i data-lucide="help-circle" class="w-5 h-5"></i>
+                </div>
+                <span class="text-[11px] font-semibold text-slate-700">Panduan</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- KONTEN UTAMA -->
+    <main class="flex-1 px-4 pb-24">
+        
+        <!-- ==================== TAB 1: BERANDA / CETAK ==================== -->
+        <section id="tab-home" class="space-y-4">
+            <!-- Area Upload File (Drag & Drop) -->
+            <div id="drop-zone" class="no-print bg-white border-2 border-dashed border-blue-200 rounded-2xl p-5 text-center cursor-pointer hover:border-blue-500 hover:bg-blue-50/40 transition" onclick="document.getElementById('file-input').click()">
+                <input type="file" id="file-input" class="hidden" accept="image/jpeg,image/png,image/webp,text/plain,.txt,.md,.csv">
+                <div class="w-12 h-12 mx-auto mb-2.5 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center">
+                    <i data-lucide="upload-cloud" class="w-6 h-6"></i>
+                </div>
+                <h3 class="text-sm font-bold text-slate-800">Unggah Gambar atau Teks</h3>
+                <p class="text-xs text-slate-500 mt-1">Ketuk untuk pilih file (JPG, PNG, WEBP, TXT)</p>
+                <div id="file-name-badge" class="hidden mt-3 inline-flex items-center gap-1.5 bg-blue-100 text-blue-800 text-xs font-semibold px-3 py-1 rounded-full">
+                    <i data-lucide="file-check" class="w-3.5 h-3.5"></i>
+                    <span id="file-name-text" class="truncate max-w-[200px]"></span>
+                </div>
+            </div>
+
+            <!-- Pengaturan Cetak Cepat -->
+            <div class="no-print bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-3.5">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-sm font-bold text-slate-800 flex items-center gap-1.5">
+                        <i data-lucide="sliders-horizontal" class="w-4 h-4 text-blue-600"></i>
+                        Pengaturan Cetak
+                    </h2>
+                    <button onclick="resetPreview()" class="text-xs font-semibold text-rose-600 hover:underline">Reset</button>
+                </div>
+
+                <!-- Pilihan Ukuran Kertas -->
+                <div>
+                    <label class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block mb-1.5">Ukuran Kertas</label>
+                    <div class="grid grid-cols-4 gap-1.5">
+                        <button type="button" data-paper="a4" class="paper-btn active py-2 rounded-xl text-xs font-bold border border-blue-600 bg-blue-600 text-white transition">A4</button>
+                        <button type="button" data-paper="f4" class="paper-btn py-2 rounded-xl text-xs font-bold border border-slate-200 bg-slate-50 text-slate-700 transition">F4</button>
+                        <button type="button" data-paper="58mm" class="paper-btn py-2 rounded-xl text-xs font-bold border border-slate-200 bg-slate-50 text-slate-700 transition">58mm</button>
+                        <button type="button" data-paper="80mm" class="paper-btn py-2 rounded-xl text-xs font-bold border border-slate-200 bg-slate-50 text-slate-700 transition">80mm</button>
+                    </div>
+                </div>
+
+                <!-- Baris Grid Pengaturan Lainnya -->
+                <div class="grid grid-cols-2 gap-3">
+                    <!-- Orientasi -->
+                    <div>
+                        <label class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block mb-1">Orientasi</label>
+                        <select id="opt-orientation" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="portrait">Portrait (Tegak)</option>
+                            <option value="landscape">Landscape (Mendatar)</option>
+                        </select>
+                    </div>
+                    <!-- Jumlah Salinan -->
+                    <div>
+                        <label class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block mb-1">Jumlah Salinan</label>
+                        <div class="flex items-center border border-slate-200 rounded-xl bg-slate-50 overflow-hidden">
+                            <button type="button" onclick="changeCopies(-1)" class="px-3 py-2 text-slate-600 font-bold hover:bg-slate-200">-</button>
+                            <input type="number" id="opt-copies" value="1" min="1" max="20" class="w-full text-center bg-transparent text-xs font-bold text-slate-800 focus:outline-none" readonly>
+                            <button type="button" onclick="changeCopies(1)" class="px-3 py-2 text-slate-600 font-bold hover:bg-slate-200">+</button>
+                        </div>
+                    </div>
+                    <!-- Filter Warna -->
+                    <div>
+                        <label class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block mb-1">Mode Warna</label>
+                        <select id="opt-filter" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="normal">Warna Asli</option>
+                            <option value="bw">Hitam Putih (Grayscale)</option>
+                            <option value="hc">High Contrast (Scan/Thermal)</option>
+                        </select>
+                    </div>
+                    <!-- Margin -->
+                    <div>
+                        <label class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block mb-1">Margin</label>
+                        <select id="opt-margin" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="normal">Normal</option>
+                            <option value="none">Tanpa Margin</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Kanvas Pratinjau Kertas Virtual (Area yang dicetak) -->
+            <div class="bg-slate-200/70 rounded-2xl p-4 no-print-bg">
+                <div class="flex items-center justify-between mb-2.5 no-print">
+                    <span class="text-xs font-bold text-slate-600 flex items-center gap-1">
+                        <i data-lucide="eye" class="w-3.5 h-3.5"></i> Pratinjau Kertas
+                    </span>
+                    <span id="paper-label" class="text-[11px] font-semibold bg-white px-2.5 py-0.5 rounded-full text-slate-600 shadow-sm">A4 • Portrait</span>
+                </div>
+
+                <!-- Wrapper khusus @media print -->
+                <div id="print-area-wrapper">
+                    <div id="paper-preview" class="paper-canvas paper-a4 margin-normal">
+                        <!-- Konten default / placeholder -->
+                        <div id="preview-empty" class="h-full min-h-[240px] flex flex-col items-center justify-center text-center text-slate-400 p-4">
+                            <i data-lucide="file-text" class="w-10 h-10 mb-2 opacity-50"></i>
+                            <p class="text-xs font-medium">Belum ada dokumen atau gambar.</p>
+                            <p class="text-[10px] mt-1">Pilih file di atas atau gunakan tab Teks Cepat.</p>
+                        </div>
+                        <div id="preview-content" class="hidden w-full h-full"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tombol Aksi Cetak -->
+            <div class="no-print space-y-2.5 pt-1">
+                <button onclick="executeSystemPrint()" class="w-full bg-gradient-to-r from-blue-700 to-sky-600 hover:from-blue-800 hover:to-sky-700 text-white font-bold py-3.5 rounded-2xl shadow-lg shadow-blue-500/25 flex items-center justify-center gap-2 active:scale-[0.98] transition">
+                    <i data-lucide="printer" class="w-5 h-5"></i>
+                    <span>Cetak Sekarang (OTG / Sistem)</span>
+                </button>
+                <button onclick="connectWebUSB()" id="btn-webusb" class="w-full bg-white border-2 border-blue-600 text-blue-700 font-bold py-3 rounded-2xl flex items-center justify-center gap-2 hover:bg-blue-50 active:scale-[0.98] transition">
+                    <i data-lucide="usb" class="w-4 h-4"></i>
+                    <span id="btn-webusb-text">Koneksi WebUSB (Printer Thermal)</span>
+                </button>
+            </div>
+        </section>
+
+        <!-- ==================== TAB 2: TEKS CEPAT ==================== -->
+        <section id="tab-text" class="hidden space-y-4 no-print">
+            <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-3">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-sm font-bold text-slate-800 flex items-center gap-1.5">
+                        <i data-lucide="receipt" class="w-4 h-4 text-blue-600"></i>
+                        Editor Struk / Teks Cepat
+                    </h2>
+                    <button onclick="loadReceiptTemplate()" class="text-[11px] font-semibold bg-blue-50 text-blue-700 px-2.5 py-1 rounded-full hover:bg-blue-100">Contoh Struk</button>
+                </div>
+                <p class="text-xs text-slate-500">Tulis catatan, label pengiriman, atau struk kasir. Gunakan tombol di bawah untuk memasukkannya ke pratinjau cetak.</p>
+
+                <input type="text" id="quick-title" placeholder="Judul Dokumen (opsional, mis: STRUK BELANJA)" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                
+                <textarea id="quick-body" rows="10" placeholder="Ketik isi teks atau struk di sini..." class="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs font-mono text-slate-800 leading-relaxed focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+
+                <div class="grid grid-cols-2 gap-2.5 pt-1">
+                    <button onclick="clearQuickText()" class="py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50">Bersihkan</button>
+                    <button onclick="applyQuickTextToPreview()" class="py-2.5 rounded-xl bg-blue-600 text-white text-xs font-bold shadow-md shadow-blue-500/20 hover:bg-blue-700 flex items-center justify-center gap-1.5">
+                        <i data-lucide="arrow-right-circle" class="w-4 h-4"></i>
+                        Kirim ke Pratinjau
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== TAB 3: PANDUAN OTG ==================== -->
+        <section id="tab-guide" class="hidden space-y-3 no-print">
+            <div class="bg-white 
