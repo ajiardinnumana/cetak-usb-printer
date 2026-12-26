@@ -1,3 +1,4 @@
+```html
 <!DOCTYPE html>
 <html lang="id">
 <head>
@@ -346,4 +347,384 @@
 
         <!-- ==================== TAB 3: PANDUAN OTG ==================== -->
         <section id="tab-guide" class="hidden space-y-3 no-print">
-            <div class="bg-white 
+            <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
+                <h2 class="text-sm font-bold text-slate-800 mb-3 flex items-center gap-1.5">
+                    <i data-lucide="book-open" class="w-4 h-4 text-blue-600"></i>
+                    Cara Cetak via Kabel USB OTG
+                </h2>
+                
+                <div class="space-y-3.5">
+                    <!-- Langkah 1 -->
+                    <div class="flex gap-3">
+                        <div class="w-7 h-7 rounded-full bg-blue-600 text-white text-xs font-bold flex items-center justify-center shrink-0">1</div>
+                        <div>
+                            <h3 class="text-xs font-bold text-slate-800">Aktifkan Koneksi OTG di HP</h3>
+                            <p class="text-[11px] text-slate-500 mt-0.5 leading-relaxed">Buka <b>Pengaturan HP</b> &gt; cari <b>OTG</b> (biasanya di menu Pengaturan Tambahan / Koneksi) lalu aktifkan. (Beberapa HP seperti Samsung/Xiaomi aktif otomatis).</p>
+                        </div>
+                    </div>
+                    <!-- Langkah 2 -->
+                    <div class="flex gap-3">
+                        <div class="w-7 h-7 rounded-full bg-blue-600 text-white text-xs font-bold flex items-center justify-center shrink-0">2</div>
+                        <div>
+                            <h3 class="text-xs font-bold text-slate-800">Sambungkan Kabel USB Printer</h3>
+                            <p class="text-[11px] text-slate-500 mt-0.5 leading-relaxed">Pastikan printer dalam keadaan menyala. Hubungkan kabel USB printer ke adaptor <b>OTG</b>, lalu colokkan ke port charger HP.</p>
+                        </div>
+                    </div>
+                    <!-- Langkah 3 -->
+                    <div class="flex gap-3">
+                        <div class="w-7 h-7 rounded-full bg-blue-600 text-white text-xs font-bold flex items-center justify-center shrink-0">3</div>
+                        <div>
+                            <h3 class="text-xs font-bold text-slate-800">Gunakan Default Print Service</h3>
+                            <p class="text-[11px] text-slate-500 mt-0.5 leading-relaxed">Saat menekan tombol <b>"Cetak Sekarang"</b>, sistem Android akan membuka dialog cetak. Pastikan layanan cetak bawaan Android aktif untuk mendeteksi printer modern.</p>
+                        </div>
+                    </div>
+                    <!-- Langkah 4 -->
+                    <div class="flex gap-3">
+                        <div class="w-7 h-7 rounded-full bg-amber-500 text-white text-xs font-bold flex items-center justify-center shrink-0">4</div>
+                        <div>
+                            <h3 class="text-xs font-bold text-slate-800">Tips Printer Tipe Lama / Inkjet</h3>
+                            <p class="text-[11px] text-slate-500 mt-0.5 leading-relaxed">Jika printer tidak terdeteksi langsung oleh browser, pasang aplikasi driver pendukung dari Play Store seperti <b>NokoPrint</b>, <b>PrinterShare</b>, atau <b>Mopria Print Service</b>.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-blue-50 border border-blue-100 rounded-2xl p-4 text-xs text-blue-900">
+                <div class="font-bold flex items-center gap-1.5 mb-1">
+                    <i data-lucide="usb" class="w-4 h-4"></i> Catatan WebUSB (Printer Thermal)
+                </div>
+                <p class="text-[11px] leading-relaxed text-blue-800">
+                    Fitur <b>WebUSB</b> hanya didukung oleh browser berbasis Chromium (seperti Google Chrome di Android/Desktop) dan memerlukan koneksi HTTPS. Jika printer thermal Anda terdeteksi, Anda dapat mengirim perintah teks ESC/POS langsung tanpa driver.
+                </p>
+            </div>
+        </section>
+    </main>
+
+    <!-- BOTTOM NAVIGATION BAR -->
+    <nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[480px] bg-white border-t border-slate-200/80 px-6 py-2 flex items-center justify-between z-30 no-print">
+        <button data-tab="tab-home" class="nav-btn flex flex-col items-center gap-1 text-blue-600 transition w-20">
+            <i data-lucide="home" class="w-5 h-5"></i>
+            <span class="text-[10px] font-bold">Beranda</span>
+        </button>
+        <button data-tab="tab-text" class="nav-btn flex flex-col items-center gap-1 text-slate-400 hover:text-slate-600 transition w-20">
+            <i data-lucide="file-edit" class="w-5 h-5"></i>
+            <span class="text-[10px] font-semibold">Teks Cepat</span>
+        </button>
+        <button data-tab="tab-guide" class="nav-btn flex flex-col items-center gap-1 text-slate-400 hover:text-slate-600 transition w-20">
+            <i data-lucide="book-open" class="w-5 h-5"></i>
+            <span class="text-[10px] font-semibold">Panduan OTG</span>
+        </button>
+    </nav>
+</div>
+
+<script>
+    // Inisialisasi ikon Lucide
+    lucide.createIcons();
+
+    // State Aplikasi
+    const state = {
+        paper: 'a4',
+        orientation: 'portrait',
+        copies: 1,
+        filter: 'normal',
+        margin: 'normal',
+        contentType: null, // 'image' | 'text' | null
+        contentData: null,
+        usbDevice: null
+    };
+
+    // Helper: Tampilkan Toast Notifikasi
+    let toastTimer;
+    function showToast(message, type = 'info') {
+        const toast = document.getElementById('toast');
+        const msgEl = document.getElementById('toast-message');
+        const iconEl = document.getElementById('toast-icon');
+        
+        msgEl.textContent = message;
+        if (type === 'success') {
+            iconEl.setAttribute('data-lucide', 'check-circle-2');
+            iconEl.className = 'w-4 h-4 shrink-0 text-emerald-400';
+        } else if (type === 'error') {
+            iconEl.setAttribute('data-lucide', 'alert-circle');
+            iconEl.className = 'w-4 h-4 shrink-0 text-rose-400';
+        } else {
+            iconEl.setAttribute('data-lucide', 'info');
+            iconEl.className = 'w-4 h-4 shrink-0 text-sky-400';
+        }
+        lucide.createIcons();
+
+        toast.classList.remove('opacity-0', '-translate-y-4', 'pointer-events-none');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+            toast.classList.add('opacity-0', '-translate-y-4', 'pointer-events-none');
+        }, 3500);
+    }
+
+    // Navigasi Tab
+    function switchTab(tabId) {
+        ['tab-home', 'tab-text', 'tab-guide'].forEach(id => {
+            document.getElementById(id).classList.toggle('hidden', id !== tabId);
+        });
+        document.querySelectorAll('.nav-btn').forEach(btn => {
+            const isActive = btn.dataset.tab === tabId;
+            btn.classList.toggle('text-blue-600', isActive);
+            btn.classList.toggle('text-slate-400', !isActive);
+            btn.querySelector('span').classList.toggle('font-bold', isActive);
+            btn.querySelector('span').classList.toggle('font-semibold', !isActive);
+        });
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    document.querySelectorAll('.nav-btn').forEach(btn => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    // Pengaturan Ukuran Kertas
+    document.querySelectorAll('.paper-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            document.querySelectorAll('.paper-btn').forEach(b => {
+                b.className = 'paper-btn py-2 rounded-xl text-xs font-bold border border-slate-200 bg-slate-50 text-slate-700 transition';
+            });
+            btn.className = 'paper-btn active py-2 rounded-xl text-xs font-bold border border-blue-600 bg-blue-600 text-white transition';
+            state.paper = btn.dataset.paper;
+            updatePreviewStyles();
+        });
+    });
+
+    document.getElementById('opt-orientation').addEventListener('change', (e) => {
+        state.orientation = e.target.value;
+        updatePreviewStyles();
+    });
+
+    document.getElementById('opt-filter').addEventListener('change', (e) => {
+        state.filter = e.target.value;
+        updatePreviewStyles();
+    });
+
+    document.getElementById('opt-margin').addEventListener('change', (e) => {
+        state.margin = e.target.value;
+        updatePreviewStyles();
+    });
+
+    function changeCopies(delta) {
+        const input = document.getElementById('opt-copies');
+        let val = parseInt(input.value) + delta;
+        if (val < 1) val = 1;
+        if (val > 20) val = 20;
+        input.value = val;
+        state.copies = val;
+    }
+
+    // Perbarui Tampilan Kanvas Kertas & Aturan @page CSS
+    function updatePreviewStyles() {
+        const paperEl = document.getElementById('paper-preview');
+        const labelEl = document.getElementById('paper-label');
+        const dynamicStyle = document.getElementById('dynamic-page-style');
+
+        paperEl.className = 'paper-canvas';
+        paperEl.classList.add(`paper-${state.paper}`);
+        if (state.orientation === 'landscape' && (state.paper === 'a4' || state.paper === 'f4')) {
+            paperEl.classList.add('landscape');
+        }
+        paperEl.classList.add(state.margin === 'none' ? 'margin-none' : 'margin-normal');
+        if (state.filter === 'bw') paperEl.classList.add('filter-bw');
+        if (state.filter === 'hc') paperEl.classList.add('filter-hc');
+
+        const paperNames = { a4: 'A4', f4: 'F4', '58mm': '58mm Thermal', '80mm': '80mm Thermal' };
+        labelEl.textContent = `${paperNames[state.paper]} • ${state.orientation === 'portrait' ? 'Portrait' : 'Landscape'}`;
+
+        // Injeksi CSS @page dinamis untuk @media print
+        let pageSize = 'A4';
+        if (state.paper === 'f4') pageSize = '215mm 330mm';
+        if (state.paper === '58mm') pageSize = '58mm auto';
+        if (state.paper === '80mm') pageSize = '80mm auto';
+        
+        const marginCss = state.margin === 'none' ? '0mm' : (state.paper.includes('mm') ? '2mm' : '10mm');
+        dynamicStyle.textContent = `@media print { @page { size: ${pageSize} ${state.orientation}; margin: ${marginCss}; } }`;
+    }
+
+    // Penanganan Upload File (Klik & Drag Drop)
+    const dropZone = document.getElementById('drop-zone');
+    const fileInput = document.getElementById('file-input');
+
+    dropZone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropZone.classList.add('border-blue-500', 'bg-blue-50');
+    });
+    dropZone.addEventListener('dragleave', () => {
+        dropZone.classList.remove('border-blue-500', 'bg-blue-50');
+    });
+    dropZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropZone.classList.remove('border-blue-500', 'bg-blue-50');
+        if (e.dataTransfer.files.length > 0) handleFile(e.dataTransfer.files[0]);
+    });
+    fileInput.addEventListener('change', (e) => {
+        if (e.target.files.length > 0) handleFile(e.target.files[0]);
+    });
+
+    function handleFile(file) {
+        const badge = document.getElementById('file-name-badge');
+        const nameText = document.getElementById('file-name-text');
+        nameText.textContent = file.name;
+        badge.classList.remove('hidden');
+
+        if (file.type.startsWith('image/')) {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                state.contentType = 'image';
+                state.contentData = e.target.result;
+                renderPreview();
+                showToast('Gambar berhasil dimuat ke pratinjau', 'success');
+            };
+            reader.readAsDataURL(file);
+        } else {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                state.contentType = 'text';
+                state.contentData = e.target.result;
+                renderPreview();
+                showToast('Dokumen teks berhasil dimuat', 'success');
+            };
+            reader.readAsText(file);
+        }
+    }
+
+    function renderPreview() {
+        const emptyEl = document.getElementById('preview-empty');
+        const contentEl = document.getElementById('preview-content');
+
+        if (!state.contentData) {
+            emptyEl.classList.remove('hidden');
+            contentEl.classList.add('hidden');
+            contentEl.innerHTML = '';
+            return;
+        }
+
+        emptyEl.classList.add('hidden');
+        contentEl.classList.remove('hidden');
+
+        if (state.contentType === 'image') {
+            contentEl.innerHTML = `<img src="${state.contentData}" alt="Pratinjau Cetak" class="w-full h-auto block mx-auto object-contain">`;
+        } else {
+            const isThermal = state.paper.includes('mm');
+            contentEl.innerHTML = `<pre class="whitespace-pre-wrap break-words ${isThermal ? 'text-[11px] leading-snug' : 'text-xs leading-relaxed'} text-slate-900 font-mono m-0">${escapeHtml(state.contentData)}</pre>`;
+        }
+    }
+
+    function escapeHtml(text) {
+        return text.replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' })[m]);
+    }
+
+    function resetPreview() {
+        state.contentType = null;
+        state.contentData = null;
+        fileInput.value = '';
+        document.getElementById('file-name-badge').classList.add('hidden');
+        renderPreview();
+        showToast('Pratinjau dibersihkan', 'info');
+    }
+
+    // Fitur Tab Teks Cepat
+    function loadReceiptTemplate() {
+        document.getElementById('quick-title').value = 'TOKO MAJU JAYA';
+        document.getElementById('quick-body').value = 
+`Jl. Merdeka No. 45, Indonesia
+Telp: 0812-3456-7890
+--------------------------------
+Tgl : ${new Date().toLocaleDateString('id-ID')}
+Kasir: Admin
+--------------------------------
+1x Kopi Susu Gula Aren  Rp18.000
+2x Roti Bakar Coklat    Rp24.000
+--------------------------------
+Total                  Rp42.000
+Tunai                  Rp50.000
+Kembali                 Rp8.000
+--------------------------------
+  Terima kasih atas kunjungan
+        Anda! Sampai jumpa`;
+    }
+
+    function clearQuickText() {
+        document.getElementById('quick-title').value = '';
+        document.getElementById('quick-body').value = '';
+    }
+
+    function applyQuickTextToPreview() {
+        const title = document.getElementById('quick-title').value.trim();
+        const body = document.getElementById('quick-body').value;
+        if (!title && !body.trim()) {
+            showToast('Ketik teks terlebih dahulu', 'error');
+            return;
+        }
+        const combined = title ? `${title.toUpperCase()}\n================================\n${body}` : body;
+        state.contentType = 'text';
+        state.contentData = combined;
+        renderPreview();
+        switchTab('tab-home');
+        showToast('Teks dikirim ke pratinjau cetak', 'success');
+    }
+
+    // Eksekusi Cetak Sistem (OTG / Android Print Service)
+    function executeSystemPrint() {
+        if (!state.contentData) {
+            showToast('Pilih file atau isi teks terlebih dahulu!', 'error');
+            return;
+        }
+        updatePreviewStyles();
+
+        // Duplikasi konten jika jumlah salinan > 1
+        const wrapper = document.getElementById('print-area-wrapper');
+        const originalHtml = wrapper.innerHTML;
+
+        if (state.copies > 1) {
+            let multiHtml = '';
+            for (let i = 0; i < state.copies; i++) {
+                multiHtml += `<div class="print-copy-page">${originalHtml}</div>`;
+            }
+            wrapper.innerHTML = multiHtml;
+        }
+
+        window.print();
+
+        // Kembalikan tampilan pratinjau tunggal setelah dialog cetak selesai
+        if (state.copies > 1) {
+            wrapper.innerHTML = originalHtml;
+        }
+    }
+
+    // Koneksi WebUSB untuk Printer Thermal ESC/POS
+    async function connectWebUSB() {
+        if (!('usb' in navigator)) {
+            showToast('Browser ini tidak mendukung WebUSB. Gunakan Chrome atau tombol "Cetak Sekarang".', 'error');
+            return;
+        }
+        try {
+            const device = await navigator.usb.requestDevice({ filters: [] });
+            await device.open();
+            state.usbDevice = device;
+
+            const statusDot = document.getElementById('status-dot');
+            const statusText = document.getElementById('status-text');
+            const btnText = document.getElementById('btn-webusb-text');
+
+            statusDot.className = 'w-2 h-2 rounded-full bg-emerald-300';
+            statusText.textContent = 'WebUSB Terhubung';
+            btnText.textContent = `Terhubung: ${device.productName || 'Printer USB'}`;
+            
+            showToast(`Berhasil terhubung ke ${device.productName || 'Perangkat USB'}!`, 'success');
+        } catch (err) {
+            if (err.name === 'NotFoundError') {
+                showToast('Pemilihan perangkat USB dibatalkan.', 'info');
+            } else {
+                showToast('Gagal mengakses USB. Pastikan OTG aktif atau gunakan cetak sistem.', 'error');
+            }
+        }
+    }
+
+    // Inisialisasi awal
+    updatePreviewStyles();
+</script>
+</body>
+</html>
